@@ -10,6 +10,7 @@ same facts always give the same score and every point can be explained.
 
 import json
 import math
+import os
 import re
 
 INTENTS = ("buy", "sell", "rent", "invest", "unknown")
@@ -57,6 +58,49 @@ Return ONLY a JSON object, no markdown, with exactly these keys:
   "sentiment": "positive" | "neutral" | "negative" (the tone: eager or excited -> positive; frustrated or annoyed -> negative)
 }
 Phone numbers and email addresses are never a budget."""
+
+
+# Few-shot examples: worked inquiries shown to the model before the real one, so it copies the
+# exact JSON shape and the tricky conversions (lakhs, monthly rent, vague leads). Kept short and
+# varied on purpose: one INR buyer, one USD renter, one vague lead with no budget.
+FEW_SHOT_EXAMPLES = [
+    (
+        "Hi, I'm Kiran. Looking to buy a 3BHK flat in Madhurawada, budget around 85 lakhs. "
+        "Home loan is already approved and we want to move in within 2 months.",
+        {"intent": "buy", "timeline_months": 2, "budget": 8500000, "currency": "INR",
+         "location": "Madhurawada", "financing": "preapproved", "motivation": None, "red_flags": [],
+         "summary": "Pre-approved buyer wants a 3BHK in Madhurawada within 2 months.",
+         "customer_name": "Kiran", "property_type": "Apartment", "bedrooms": 3, "sentiment": "positive"},
+    ),
+    (
+        "Need a 2 bed condo to rent near downtown Austin, max $2,400 a month, starting in two weeks "
+        "because of a new job.",
+        {"intent": "rent", "timeline_months": 0.5, "budget": 2400, "currency": "USD",
+         "location": "downtown Austin", "financing": "unknown", "motivation": "new job", "red_flags": [],
+         "summary": "Renter needs a 2 bed condo near downtown Austin in two weeks.",
+         "customer_name": None, "property_type": "Apartment", "bedrooms": 2, "sentiment": "neutral"},
+    ),
+    (
+        "just checking what's out there, not sure we're even moving this year",
+        {"intent": "unknown", "timeline_months": None, "budget": None, "currency": None,
+         "location": None, "financing": "unknown", "motivation": None,
+         "red_flags": ["just browsing", "unsure if moving"],
+         "summary": "Browsing with no firm plans to move.",
+         "customer_name": None, "property_type": None, "bedrooms": None, "sentiment": "neutral"},
+    ),
+]
+
+
+def build_extract_messages(message, few_shot=True):
+    """System prompt, then (optionally) the worked examples as user/assistant turns, then the lead."""
+    messages = [{"role": "system", "content": EXTRACT_PROMPT}]
+    if few_shot:
+        for text, answer in FEW_SHOT_EXAMPLES:
+            messages.append({"role": "user", "content": text})
+            messages.append({"role": "assistant", "content": json.dumps(answer)})
+    # Phone numbers and emails never leave LeadScout: rules read them from the original text
+    messages.append({"role": "user", "content": strip_contacts(message)})
+    return messages
 
 
 # ---------- JSON safety ----------
@@ -254,7 +298,9 @@ def _model_kwargs(model):
     return {"reasoning_effort": "low"} if "gpt-oss" in (model or "") else {}
 
 
-def extract_with_llm(message, client, model):
+def extract_with_llm(message, client, model, few_shot=None):
+    if few_shot is None:
+        few_shot = os.getenv("LLM_FEW_SHOT", "true").lower() != "false"
     last_error = None
     for _ in range(2):  # one retry if the JSON comes back broken
         resp = client.chat.completions.create(
@@ -262,11 +308,7 @@ def extract_with_llm(message, client, model):
             temperature=0,
             max_tokens=700,  # Groq reserves max_tokens against the per-minute quota
             **_model_kwargs(model),
-            messages=[
-                {"role": "system", "content": EXTRACT_PROMPT},
-                # Phone numbers and emails never leave LeadScout: rules read them from the original text
-                {"role": "user", "content": strip_contacts(message)},
-            ],
+            messages=build_extract_messages(message, few_shot),
         )
         try:
             return clean_fields(add_pattern_facts(clean_fields(parse_json(resp.choices[0].message.content)),
