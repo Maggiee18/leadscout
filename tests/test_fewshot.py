@@ -1,8 +1,12 @@
 """Few-shot prompting: the worked examples reach the model as user/assistant turns, and can be switched off."""
 import json
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
-from scorer import FEW_SHOT_EXAMPLES, build_extract_messages, extract_with_llm
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from scorer import FEW_SHOT_EXAMPLES, build_extract_messages, extract_with_llm  # noqa: E402
 
 GOOD = json.dumps({"intent": "buy", "timeline_months": 1, "budget": 500000, "currency": "USD",
                    "location": "Austin", "financing": "cash", "motivation": None, "red_flags": [],
