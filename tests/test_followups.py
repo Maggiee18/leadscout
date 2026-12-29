@@ -1,13 +1,26 @@
 """Version 5: follow ups, priority, Negotiating, weekly trends, scoring boundaries and CSV edge cases."""
 import io
+import json
 import time
+from types import SimpleNamespace
 
 import pytest
 from test_leadscout import PASSWORD, anon, new_email, signed_in  # noqa: F401  (also sets up the test database)
 
+import analysis
+import config
 import main
 from leads import day_bounds
-from scorer import EMPTY_FIELDS, clean_fields, extract_with_rules, score_lead, tier_for
+from scorer import (
+    EMPTY_FIELDS,
+    clean_fields,
+    extract_with_rules,
+    find_phone,
+    llm_followup,
+    score_lead,
+    strip_contacts,
+    tier_for,
+)
 
 ORIGIN = {"Origin": "http://testserver"}
 HOT = "Cash buyer, 3 bed house in Austin, $500k, moving ASAP"
@@ -255,3 +268,55 @@ def test_account_delete_removes_listings_and_activity():
     assert c.post("/api/account/delete", json={"password": PASSWORD}, headers=ORIGIN).status_code == 200
     for table in ("leads", "listings", "activity_log"):
         assert main.db.fetchone(f"SELECT COUNT(*) FROM {table} WHERE user_id = ?", (uid,))[0] == 0
+
+
+# ---------- contact details never reach the AI (invented numbers and addresses) ----------
+
+class PromptRecorder:
+    """Stands in for the AI client and keeps the text of every prompt it is sent."""
+
+    def __init__(self):
+        self.prompts = []
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, **kw):
+        self.prompts.append(" ".join(m["content"] for m in kw["messages"]))
+        reply = json.dumps({"intent": "buy", "summary": "Wants a flat."}) if len(self.prompts) == 1 else "Hi there!"
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=reply))])
+
+
+def test_reply_prompt_has_no_contact_details_from_the_message():
+    ai = PromptRecorder()
+    llm_followup("Ravi", "2BHK please, call 9876543210 or ravi@example.com", fields(intent="buy"), "Warm", ai, "m")
+    assert "2BHK please" in ai.prompts[0]
+    assert "9876543210" not in ai.prompts[0] and "ravi@example.com" not in ai.prompts[0]
+
+
+def test_reply_prompt_has_no_contact_details_from_the_name():
+    ai = PromptRecorder()
+    llm_followup("Ravi 9876543210 ravi@example.com", "2BHK please", fields(intent="buy"), "Warm", ai, "m")
+    assert "named Ravi." in ai.prompts[0]
+    assert "9876543210" not in ai.prompts[0] and "ravi@example.com" not in ai.prompts[0]
+
+
+def test_no_ai_call_gets_contact_details_when_scoring_a_lead(monkeypatch):
+    ai = PromptRecorder()
+    monkeypatch.setattr(config, "API_KEY", "test-key")
+    monkeypatch.setattr(analysis, "get_client", lambda: ai)
+    r = score(signed_in(), "Buy a flat in Pune, ph9876543210 or ravi@example.com", name="Ravi 9123456780")
+    assert r["sms_engine"] == "ai" and len(ai.prompts) == 2  # one call reads the lead, one drafts the reply
+    for secret in ("9876543210", "9123456780", "ravi@example.com"):
+        assert secret not in " ".join(ai.prompts)
+    assert (r["phone"], r["email"]) == ("9876543210", "ravi@example.com")  # still saved for the agent
+
+
+@pytest.mark.parametrize("text", ["ph9876543210", "phone_9876543210", "yours9876543210", "98765, 43210",
+                                  "98765,43210"])
+def test_strip_contacts_removes_phone_formats(text):
+    assert not any(ch.isdigit() for ch in strip_contacts(f"call {text} today"))
+
+
+@pytest.mark.parametrize("text", ["₹80 lakhs", "INR 75,00,000", "$1,500,000", "INR9000000000", "Rs9000000000",
+                                  "rent 15000, 20000", "rent 60000, 70000"])
+def test_strip_contacts_keeps_money(text):
+    assert strip_contacts(text) == text and find_phone(text) is None

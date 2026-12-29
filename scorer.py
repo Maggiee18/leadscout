@@ -197,8 +197,11 @@ def clean_fields(raw):
 # ---------- Contact details and other facts read by fixed patterns ----------
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-_PHONE_CANDIDATE = re.compile(r"(?<![\w₹$])\+?\d[\d \t().-]{8,18}\d(?!\s?(?:k|m|l|cr|lakhs?|lacs?|crores?|million|thousand)\b)",
+# Letters may touch a phone number ("ph9876543210"), but a currency mark means it is money.
+_PHONE_CANDIDATE = re.compile(r"(?<![\d₹$])(?<!\brs)(?<!\binr)(?<!\busd)\+?\d[\d \t().-]{8,18}\d(?!\s?(?:k|m|l|cr|lakhs?|lacs?|crores?|million|thousand)\b)",
                               re.I)
+# Indian mobiles typed as "98765, 43210". Money is never grouped 5 and 5, but two rents can be ("15000, 20000").
+_PHONE_SPLIT = re.compile(r"(?<![\d₹$])[6-9]\d{4},\s?\d{5}(?!\d)")
 _NAME = re.compile(r"\b(?i:i am|i'm|im|this is|my name is|name's|name is)\s+([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)")
 _NOT_NAMES = {"Looking", "Interested", "Planning", "Moving", "Selling", "Buying", "Hoping", "Ready", "Not",
               "Just", "Searching", "Here", "Writing", "Reaching", "Relocating", "Currently", "From"}
@@ -227,9 +230,16 @@ def find_email(text):
     return m.group(0).lower()[:120] if m else None
 
 
+def _two_amounts(pair):
+    """True for two round amounts, like the range "60000, 70000"."""
+    return all(part.strip().endswith("00") for part in pair.split(","))
+
+
 def strip_contacts(text):
-    """Remove emails and phone numbers so they can never be read as a budget."""
+    """Remove emails and phone numbers so they never reach the AI or get read as a budget."""
     text = _EMAIL.sub(" ", text or "")
+    text = _PHONE_SPLIT.sub(lambda m: m.group(0) if _two_amounts(m.group(0)) else " ", text)
+
     def drop(m):
         digits = re.sub(r"\D", "", m.group(0))
         return " " if "," not in m.group(0) and 10 <= len(digits) <= 13 else m.group(0)
@@ -655,7 +665,9 @@ def template_followup(name, f, tier, matches=0):
 
 def llm_followup(name, message, f, tier, client, model, matches=None):
     _, question = missing_question(f)
-    name = f.get("customer_name") or name
+    # Phone numbers and emails never leave LeadScout, wherever they were typed
+    name = strip_contacts(f.get("customer_name") or name).strip()
+    message = strip_contacts(message)
     listing_note = (
         f"The agent has these matching listings you may mention by title and price: "
         f"{json.dumps(matches, ensure_ascii=False)}. " if matches else

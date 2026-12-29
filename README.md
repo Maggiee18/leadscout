@@ -181,7 +181,7 @@ See `.env.example` for every setting with comments. The important ones:
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | empty | Email for password reset (Gmail works with an App Password) |
 | `BATCH_AI_SECONDS` | `60` | AI time budget per CSV batch |
 | `RATE_LIMIT_*_PER_MIN` | 30 / 6 / 10 | Per IP limits for scoring, batches and auth |
-| `ADMIN_EMAILS` | empty | Comma-separated emails that get the admin role |
+| `ADMIN_EMAILS` | empty | Comma-separated emails that can become admin. Sign up, then use "Forgot password" and open the emailed link to prove the inbox is yours |
 
 ## Tests and quality checks
 

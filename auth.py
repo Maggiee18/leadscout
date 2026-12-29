@@ -6,6 +6,8 @@ Security notes
 - Session and reset tokens are random 256-bit values. The database stores only their
   SHA-256, so a leaked database can't be replayed as live sessions or reset links.
 - Changing or resetting a password signs out every other session.
+- Signup doesn't verify email, so it never grants admin. An address in ADMIN_EMAILS becomes
+  admin only when its owner uses a reset link sent to that inbox.
 """
 
 import hashlib
@@ -121,13 +123,6 @@ class Accounts:
         self.db = db
         self.admin_emails = {e.strip().lower() for e in admin_emails if e.strip()}
 
-    def sync_admins(self):
-        """Accounts listed in ADMIN_EMAILS are admins; everyone else is an agent."""
-        if not self.admin_emails:
-            return
-        marks = ", ".join("?" * len(self.admin_emails))
-        self.db.execute(f"UPDATE users SET role = 'admin' WHERE email IN ({marks})", tuple(self.admin_emails))
-
     def list_users(self):
         rows = self.db.fetchall(
             f"SELECT {USER_COLS}, (SELECT COUNT(*) FROM leads l WHERE l.user_id = u.id), u.locked_until "
@@ -144,7 +139,7 @@ class Accounts:
             raise AuthError("An account with this email already exists. Try logging in.",
                             status=409, field="email")
         uid, now = uuid.uuid4().hex, int(time.time())
-        role = "admin" if email in self.admin_emails else "agent"
+        role = "agent"  # anyone can type a listed email here; only reset_password grants admin
         try:
             self.db.execute("INSERT INTO users (id, name, email, password_hash, created_at, role) "
                             "VALUES (?, ?, ?, ?, ?, ?)", (uid, name, email, hash_password(password), now, role))
@@ -299,6 +294,8 @@ class Accounts:
                 raise invalid
             run("UPDATE users SET password_hash = ?, failed_logins = 0, locked_until = NULL WHERE id = ?",
                 (hash_password(new_password), user_id))
+            if email in self.admin_emails:  # the link was sent to this inbox, so its owner is here
+                run("UPDATE users SET role = 'admin' WHERE id = ?", (user_id,))
             run("DELETE FROM sessions WHERE user_id = ?", (user_id,))
         row = self.db.fetchone(f"SELECT {USER_COLS} FROM users u WHERE u.id = ?", (user_id,))
         return _public(row)

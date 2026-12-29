@@ -55,7 +55,7 @@ RATE_SCORE = _int("RATE_LIMIT_SCORE_PER_MIN", 30)
 RATE_BATCH = _int("RATE_LIMIT_BATCH_PER_MIN", 6)
 RATE_AUTH = _int("RATE_LIMIT_AUTH_PER_MIN", 10)
 
-# Comma-separated emails that get the admin role (can see all users and the full activity log)
+# Comma-separated emails that can become admin, once proven by a reset link (see all users and the activity log)
 ADMIN_EMAILS = [e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()]
 
 # Email (password reset)
