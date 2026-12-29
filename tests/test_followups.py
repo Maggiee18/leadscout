@@ -320,3 +320,18 @@ def test_strip_contacts_removes_phone_formats(text):
                                   "rent 15000, 20000", "rent 60000, 70000"])
 def test_strip_contacts_keeps_money(text):
     assert strip_contacts(text) == text and find_phone(text) is None
+
+
+# ---------- running behind Nazar ----------
+
+@pytest.mark.parametrize("setting,retries", [(None, 2), ("0", 0)])
+def test_ai_retries_can_be_turned_off(monkeypatch, setting, retries):
+    """Nazar handles failures itself, so LeadScout's own retries on top would multiply the calls."""
+    if setting is None:
+        monkeypatch.delenv("LLM_MAX_RETRIES", raising=False)
+    else:
+        monkeypatch.setenv("LLM_MAX_RETRIES", setting)
+    monkeypatch.setattr(config, "LLM_MAX_RETRIES", config._int("LLM_MAX_RETRIES", 2), raising=False)
+    monkeypatch.setattr(config, "API_KEY", "test-key")
+    monkeypatch.setattr(analysis, "_client", None)
+    assert analysis.get_client().max_retries == retries
