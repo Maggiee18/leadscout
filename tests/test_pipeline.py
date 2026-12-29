@@ -1,6 +1,11 @@
 """Version 4: extraction fixes, flexible uploads, lead pipeline, listings, security and the dashboard API."""
 import io
+import os
+import re
+import subprocess
+import sys
 import time
+from pathlib import Path
 
 import openpyxl
 import pytest
@@ -240,20 +245,71 @@ def test_account_locks_after_wrong_passwords_and_unlocks():
     assert anon().post("/api/auth/login", json={"email": email, "password": PASSWORD}).status_code == 200
 
 
-def test_admin_only_routes():
+@pytest.fixture
+def admin_email(monkeypatch):
+    """An address listed in ADMIN_EMAILS that has no account yet."""
+    email = new_email()
+    monkeypatch.setattr(main.accounts, "admin_emails", {email})
+    return email
+
+
+def register(email):
+    c = anon()
+    assert c.post("/api/auth/register", json={"name": "Boss", "email": email, "password": PASSWORD}).status_code == 201
+    return c
+
+
+def use_reset_link(email, monkeypatch):
+    """Ask for a reset link, read it from the outgoing mail, and set a new password with it."""
+    mail = []
+    monkeypatch.setattr(main.mailer, "send", lambda to, subject, text, html=None: mail.append(text))
+    anon().post("/api/auth/forgot", json={"email": email})
+    token = re.search(r"token=([\w-]+)", mail[-1]).group(1)
+    c = anon()
+    assert c.post("/api/auth/reset", json={"token": token, "password": "NewSunrise2027"}).status_code == 200
+    return c
+
+
+def role(c):
+    return c.get("/api/auth/me").json()["user"]["role"]
+
+
+def test_admin_only_routes(admin_email, monkeypatch):
     agent = signed_in()
     assert agent.get("/api/admin/users").status_code == 403
     assert agent.get("/api/admin/activity").status_code == 403
     assert anon().get("/api/activity").status_code == 401
-    email = new_email()
-    main.accounts.admin_emails = {email}
-    admin = anon()
-    admin.post("/api/auth/register", json={"name": "Boss", "email": email, "password": PASSWORD})
-    assert admin.get("/api/auth/me").json()["user"]["role"] == "admin"
+    register(admin_email)
+    admin = use_reset_link(admin_email, monkeypatch)
     users = admin.get("/api/admin/users").json()["items"]
-    assert any(u["email"] == email for u in users) and all("password" not in str(u).lower() for u in users)
+    assert any(u["email"] == admin_email for u in users) and all("password" not in str(u).lower() for u in users)
     assert admin.get("/api/admin/activity").status_code == 200
-    main.accounts.admin_emails = set()
+
+
+def test_signup_with_a_listed_email_is_not_admin(admin_email):
+    stranger = register(admin_email)
+    assert role(stranger) == "agent" and stranger.get("/api/admin/users").status_code == 403
+
+
+def test_restart_does_not_promote_a_listed_email(admin_email):
+    stranger = register(admin_email)
+    # Start the app again in its own process, on the same database, as a redeploy would
+    subprocess.run([sys.executable, "-c", "import main"], check=True, cwd=Path(main.__file__).parent,
+                   env={**os.environ, "ADMIN_EMAILS": admin_email})
+    assert role(stranger) == "agent"
+
+
+def test_reset_link_makes_a_listed_email_admin_and_ends_older_sessions(admin_email, monkeypatch):
+    stranger = register(admin_email)
+    owner = use_reset_link(admin_email, monkeypatch)
+    assert role(owner) == "admin"
+    assert stranger.get("/api/auth/me").status_code == 401
+
+
+def test_reset_link_does_not_promote_an_unlisted_email(admin_email, monkeypatch):
+    email = new_email()
+    register(email)
+    assert role(use_reset_link(email, monkeypatch)) == "agent"
 
 
 def test_activity_log_has_no_customer_content():
