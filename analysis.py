@@ -53,7 +53,7 @@ def get_client():
         if _client is None:
             from openai import OpenAI
             _client = OpenAI(api_key=config.API_KEY, base_url=config.BASE_URL, timeout=config.LLM_TIMEOUT,
-                             max_retries=2)  # also honours Groq's "retry after" on 429
+                             max_retries=config.LLM_MAX_RETRIES)  # also honours Groq's "retry after" on 429
     return _client
 
 

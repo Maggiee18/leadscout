@@ -40,6 +40,7 @@ BASE_URL = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1")
 # Llama 3.3 70B was retired from Groq; gpt-oss-120b is the strongest model on the free tier.
 MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
 LLM_TIMEOUT = float(os.getenv("LLM_TIMEOUT", "20"))
+LLM_MAX_RETRIES = _int("LLM_MAX_RETRIES", 2)            # set to 0 behind Nazar, which handles failures itself
 BATCH_AI_SECONDS = float(os.getenv("BATCH_AI_SECONDS", "60"))   # AI time budget per CSV batch
 BATCH_AI_SMS = os.getenv("BATCH_AI_SMS", "false").lower() == "true"  # AI replies in batches use quota
 
