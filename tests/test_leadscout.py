@@ -28,7 +28,8 @@ import mailer  # noqa: E402
 import main  # noqa: E402
 from auth import hash_password, verify_password  # noqa: E402
 from db import MIGRATIONS  # noqa: E402
-from scorer import clean_fields, extract_with_rules, find_property, parse_json, score_lead  # noqa: E402
+from listings import match_listings  # noqa: E402
+from scorer import add_pattern_facts, clean_fields, extract_with_rules, find_property, parse_json, score_lead  # noqa: E402
 
 if main.db.is_pg:  # start clean
     for table in ("activity_log", "listings", "leads", "password_resets", "sessions", "users"):
@@ -631,3 +632,27 @@ def test_reset_link_points_to_app(outbox):
 ])
 def test_a_home_loan_is_not_a_property_type(text, expected):
     assert find_property(text) == expected
+
+
+@pytest.mark.parametrize(("text", "beds"), [
+    ("maybe 2 or 3 BHK", 2), ("2/3 BHK flat", 2), ("2-3 bhk", 2), ("2 to 3 bedrooms", 2), ("3 or 2 BHK", 2),
+    ("2BHK or 3BHK", 2), ("3 BHK or 2 BHK", 2), ("2 ya 3 BHK chahiye", 2),
+    ("3BHK flat", 3), ("in 2 or 3 months, 3 BHK", 3), ("Sector 2 - 3 BHK flat", 3), ("Phase 2, 3 BHK", 3),
+    ("budget 1.2 to 3 BHK", 3),
+])
+def test_a_choice_of_sizes_keeps_the_smaller(text, beds):
+    assert find_property(text)[1] == beds
+
+
+@pytest.mark.parametrize(("answered", "saved"), [(3, 2), (2, 2), (None, 2), (4, 4)])
+def test_the_smaller_size_wins_when_the_ai_picks_the_larger(answered, saved):
+    fields = clean_fields({"intent": "buy", "bedrooms": answered})
+    assert add_pattern_facts(fields, "Looking for something in Vizag maybe 2 or 3 BHK")["bedrooms"] == saved
+
+
+def test_a_lead_who_wants_2_or_3_bhk_sees_both():
+    listings = [{"id": str(n), "title": f"{n}BHK", "location": "Vizag", "deal": "sale", "price": 5000000,
+                 "currency": "INR", "property_type": "Apartment", "bedrooms": n, "status": "available",
+                 "url": None, "created_at": ""} for n in (1, 2, 3)]
+    fields = extract_with_rules("Want to buy a 2 or 3 BHK flat in Vizag")
+    assert {m["title"] for m in match_listings(fields, listings)} == {"2BHK", "3BHK"}

@@ -254,6 +254,19 @@ def find_name(text):
     return None if first in _NOT_NAMES else _person_name(m.group(1))
 
 
+_BEDS = r"(?:bhk|bed(?:room)?s?|br)\b"
+# "2 or 3 BHK", "2/3 BHK", "2BHK or 3BHK". A dash needs no spaces, or "Sector 2 - 3 BHK" would count.
+_BED_CHOICE = re.compile(rf"(?<![\d.])(\d{{1,2}})(?:\s?{_BEDS})?(?:\s?/\s?|\s(?:or|to|ya)\s|[-\u2013])(\d{{1,2}})\s?{_BEDS}",
+                         re.I)
+
+
+def bedroom_choice(text):
+    """(smaller, larger) when the lead gives two sizes, else None."""
+    m = _BED_CHOICE.search(text or "")
+    sizes = sorted(int(n) for n in m.groups()) if m else [0]
+    return tuple(sizes) if 0 < sizes[0] and sizes[-1] <= 20 else None
+
+
 def find_property(text):
     t = (text or "").lower()
     ptype = None
@@ -266,8 +279,11 @@ def find_property(text):
         if re.search(pat, t):
             ptype = label
             break
-    beds = re.search(r"\b(\d{1,2})\s?(?:bhk|bed(?:room)?s?|br)\b", t)
+    choice = bedroom_choice(t)
+    beds = re.search(rf"\b(\d{{1,2}})\s?{_BEDS}", t)
     bedrooms = int(beds.group(1)) if beds and 0 < int(beds.group(1)) <= 20 else None
+    if choice:
+        bedrooms = choice[0]
     if bedrooms and not ptype and re.search(r"\d\s?bhk\b", t):
         ptype = "Apartment"
     return ptype, bedrooms
@@ -299,6 +315,9 @@ def add_pattern_facts(fields, message):
     ptype, beds = find_property(message)
     f["property_type"] = f.get("property_type") or ptype
     f["bedrooms"] = f.get("bedrooms") or beds
+    # Listings match on this size or more, so the smaller of two sizes shows the lead both
+    if f["bedrooms"] in (bedroom_choice(message) or ()):
+        f["bedrooms"] = beds
     return f
 
 
