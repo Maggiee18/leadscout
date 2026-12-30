@@ -28,7 +28,7 @@ import mailer  # noqa: E402
 import main  # noqa: E402
 from auth import hash_password, verify_password  # noqa: E402
 from db import MIGRATIONS  # noqa: E402
-from scorer import clean_fields, extract_with_rules, parse_json, score_lead  # noqa: E402
+from scorer import clean_fields, extract_with_rules, find_property, parse_json, score_lead  # noqa: E402
 
 if main.db.is_pg:  # start clean
     for table in ("activity_log", "listings", "leads", "password_resets", "sessions", "users"):
@@ -616,3 +616,18 @@ def test_reset_link_points_to_app(outbox):
     anon().post("/api/auth/register", json={"name": "Link Check", "email": email, "password": PASSWORD})
     anon().post("/api/auth/forgot", json={"email": email})
     assert "/app#/reset?token=" in outbox[-1][1]
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Want to buy something in Vizag for 70 lakhs, home loan in process", (None, None)),
+    ("Home loans approved, 40 lakhs", (None, None)),
+    ("house loan needed", (None, None)),
+    ("home-loan ready", (None, None)),
+    ("home finance ready", (None, None)),
+    ("2 bed in Vizag, home loan approved", (None, 2)),
+    ("2BHK in Vizag, home loan approved", ("Apartment", 2)),
+    ("Buying a home, home loan ready", ("House", None)),
+    ("Want a house near the beach", ("House", None)),
+])
+def test_a_home_loan_is_not_a_property_type(text, expected):
+    assert find_property(text) == expected
