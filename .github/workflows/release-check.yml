@@ -1,0 +1,53 @@
+name: Release check
+
+# Runs on every pull request, because a required check that is skipped would block the merge forever.
+# When no prompt, model or reading code changed, saved replies are reused and Groq is never called.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  answers-are-not-worse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: The change
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {path: change, persist-credentials: false}
+      - name: Main, which holds the test cases and the score to beat
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {path: base, ref: main, persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.13"}
+      - run: pip install -r change/requirements.lock
+      # Replies from an earlier run of this same pull request. Kept outside the code, so a file in the
+      # pull request can't pretend to be one.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: replies
+          key: release-check-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: release-check-${{ github.event.pull_request.number }}-
+      - name: Compare with the approved score
+        env:
+          # GitHub gives pull requests from forks an empty value here
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          mkdir -p replies
+          tool=base/release_check/check.py
+          [ -f "$tool" ] || tool=change/release_check/check.py
+          python "$tool" check --change change --base base --cache replies/cache.json --save new-approved.json
+      - if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: replies
+          key: release-check-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Keep the new result, ready to approve
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: new-approved, path: new-approved.json, if-no-files-found: ignore}
