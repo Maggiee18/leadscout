@@ -259,7 +259,8 @@ def find_property(text):
     ptype = None
     for pat, label in [(r"\b(apartment|flat|condo|condominium|penthouse|studio)\b", "Apartment"),
                        (r"\bvilla\b", "Villa"),
-                       (r"\b(house|home|bungalow|townhouse|duplex)\b", "House"),
+                       # "home loan" is how they will pay, not what they want
+                       (r"\b(?:(?:house|home)(?![\s-]*(?:loan|financ))|bungalow|townhouse|duplex)\b", "House"),
                        (r"\b(plot|land|site)\b", "Plot"),
                        (r"\b(office|shop|showroom|commercial|warehouse)\b", "Commercial")]:
         if re.search(pat, t):
