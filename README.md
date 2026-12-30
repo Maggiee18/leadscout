@@ -198,6 +198,17 @@ The tests cover the scoring table and thresholds, JSON cleaning, the regex fallb
 
 GitHub Actions (`.github/workflows/ci.yml`) runs lint, tests on Python 3.10 and 3.13, tests on PostgreSQL 16, builds the Docker image and runs the smoke test against the container.
 
+### Release check
+
+A pull request that makes the AI's answers worse is blocked. `.github/workflows/release-check.yml` reads 50 labelled, invented inquiries with the changed code and compares the score with the one approved on `main`. A drop of more than 2 points fails the check. Replies are reused while the model, prompt and message stay the same, so other pull requests make no Groq calls.
+
+```bash
+python release_check/check.py approve            # save today's score as the one to beat
+python release_check/check.py noise --first 12   # how much does the score move on its own?
+```
+
+After a prompt or model change passes, download `new-approved` from the check's page, save it as `release_check/approved.json` and commit it in the same pull request. `release_check/check.py` is a copy from Nazar, where its own tests are.
+
 ## Deploy on Render (free)
 
 1. Push this repo to GitHub.

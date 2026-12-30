@@ -13,3 +13,6 @@ venv/
 *.db-shm
 .DS_Store
 frontend/node_modules
+
+# replies from an unfinished release check
+release_check/check-cache.json
