@@ -200,7 +200,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs lint, tests on Python 3.10 and 
 
 ### Release check
 
-A pull request that makes the AI's answers worse is blocked. `.github/workflows/release-check.yml` reads 50 labelled, invented inquiries with the changed code and compares the score with the one approved on `main`. A drop of more than 2 points fails the check. Replies are reused while the model, prompt and message stay the same, so other pull requests make no Groq calls.
+A pull request that makes the AI's answers worse is blocked. `.github/workflows/release-check.yml` reads 50 labelled, invented inquiries with the changed code and compares the score with the one approved on `main`. A drop of more than 2 points in total, or 4 points in any one field, fails the check. Replies are reused while the model, prompt and message stay the same, so other pull requests make no Groq calls.
 
 ```bash
 python release_check/check.py approve            # save today's score as the one to beat

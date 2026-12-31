@@ -29,6 +29,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 MAX_DROP = 2  # points; a bigger drop blocks the change
+MAX_FIELD_DROP = 4  # points on any one field, which the total can hide: 2 answers out of 50 cases
 TRIES = 4
 LONGEST_WAIT = 120  # seconds; a longer one means the day's allowance is used up
 
@@ -229,6 +230,13 @@ def misses(cases, wrong, ignore):
             for i, fields in wrong.items() for field, got in fields.items() if field not in ignore.get(i, {})]
 
 
+def lost(before, after, field):
+    """How many more answers are wrong in one field."""
+    def wrong(result):
+        return sum(field in fields for fields in result["wrong"].values())
+    return wrong(after) - wrong(before)
+
+
 def check(args):
     own_cases, own_approved = ready(args.change)
     base = args.base or args.change
@@ -243,12 +251,17 @@ def check(args):
         write(Path(args.save), result)
 
     drop = approved["correct"] - result["correct"]
-    blocked = 100 * drop > MAX_DROP * result["total"]
+    worse = {f: n for f in cases["fields"]
+             if 100 * (n := lost(approved, result, f)) > MAX_FIELD_DROP * len(cases["cases"])}
+    blocked = bool(worse) or 100 * drop > MAX_DROP * result["total"]
     say(f"## Release check: {'BLOCKED' if blocked else 'passed'}\n")
     say("| | Model | Right | Score |\n|---|---|---|---|")
     for name, r in (("Approved", approved), ("This change", result)):
         say(f"| {name} | {shown(r['model'])} | {r['correct']} of {r['total']} | {percent(r):.1f}% |")
-    say(f"\nA drop of more than {MAX_DROP} points is blocked. New calls to the model: {asker.asked}.")
+    say(f"\nA drop of more than {MAX_DROP} points in total, or {MAX_FIELD_DROP} points in any one field, is blocked. "
+        f"New calls to the model: {asker.asked}.")
+    for field, n in worse.items():
+        say(f"\n**`{field}` lost {n} right answers out of {len(cases['cases'])}.**")
     for title, lines in (("Got worse", misses(cases, result["wrong"], approved["wrong"])),
                          ("Got better", misses(cases, approved["wrong"], result["wrong"]))):
         if lines:
