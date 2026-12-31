@@ -18,7 +18,7 @@
     <a class="btn btn-ghost btn-sm" href="/">Back to LeadScout</a>
   </header>
   <main class="legal" id="main">
-    <p class="eyebrow">Last updated 7 November 2026</p>
+    <p class="eyebrow">Last updated 31 December 2026</p>
     <h1>Privacy policy</h1>
 
     <p class="legal-lead">LeadScout helps real estate agents qualify property inquiries. This page explains, in plain words, what data it keeps, why, and how you stay in control of it.</p>
@@ -46,12 +46,13 @@
       <li><strong>You:</strong> every lead, listing and activity record is tied to your account, and every request is checked against it. Other users can't see, change or delete your data, even if they guess a link.</li>
       <li><strong>Admins of this deployment:</strong> the operator can make chosen accounts admins. Admins see a list of accounts (name, email, role, number of saved leads, whether the account is paused) and the activity log of all accounts. Admins can't open your leads, read lead messages or see your listings through the app.</li>
       <li><strong>The hosting and database providers</strong> the operator uses store the data on the operator's behalf.</li>
-      <li><strong>The AI provider,</strong> only when AI extraction is on, as described next.</li>
+      <li><strong>The AI provider, and the gateway in front of it,</strong> only when AI extraction is on, as described next.</li>
     </ul>
     <p>We don't sell your data or share it with anyone else.</p>
 
     <h2>How the AI part works</h2>
     <p>When AI extraction is switched on, the text of each inquiry is sent to Groq, an AI provider, which runs an open AI model (GPT-OSS 120B by default) to pull out the facts and draft a reply. Groq processes the text under its own terms and privacy policy. The score itself is always calculated by LeadScout's own rules, not by the AI. If you'd rather nothing leaves LeadScout, turn off "Use AI extraction" and offline rules are used instead.</p>
+    <p>On its way to Groq, the text may pass through <a href="https://github.com/Maggiee18/signalbox">Signalbox</a>, a gateway run by the operator on an Amazon Web Services server in Sydney, Australia. It keeps the AI working when a model fails, by trying a second model at Groq (GPT-OSS 20B). Signalbox passes the text on without saving it, and the reply comes back the same way. It records only which app called, the model, the time, the speed, the size and cost of the call, and whether it worked. That record doesn't say which LeadScout user or lead the call was for.</p>
     <p>What is sent: the inquiry text, with phone numbers and email addresses taken out before it leaves LeadScout. To draft the reply, the AI also gets the extracted facts and the first name, never the phone number or email. The AI key stays on the server and is never sent to your browser.</p>
     <p>What Groq keeps: according to <a href="https://console.groq.com/docs/your-data">Groq's data documentation</a>, Groq doesn't keep inference requests by default, but may log inputs and outputs for up to 30 days to fix errors or investigate abuse, unless the account owner turns on Zero Data Retention. Groq's own terms govern that processing, so the operator should check them and switch on Zero Data Retention if they need it.</p>
 
@@ -69,6 +70,7 @@
         <tr><td>Password reset links</td><td>30 minutes, and they work only once</td></tr>
         <tr><td>Account pause after wrong passwords</td><td>15 minutes</td></tr>
         <tr><td>Text sent to Groq</td><td>Not kept by default; up to 30 days in Groq's error and abuse logs (see above)</td></tr>
+        <tr><td>Text passing through Signalbox</td><td>Not saved. The record of the call, without the text, is kept for 30 days, then only daily totals. Backups can hold a record for about a week longer</td></tr>
       </tbody>
     </table>
 
