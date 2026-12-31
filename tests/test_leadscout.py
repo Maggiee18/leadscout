@@ -551,6 +551,8 @@ def test_health_ready_and_pages():
     for path in ("/privacy", "/terms"):
         r = client.get(path)
         assert r.status_code == 200 and "LeadScout" in r.text
+    privacy = client.get("/privacy").text
+    assert "Groq" in privacy and "Signalbox" in privacy  # everyone who handles lead text is named
     assert "Disallow: /api/" in client.get("/robots.txt").text
 
 
