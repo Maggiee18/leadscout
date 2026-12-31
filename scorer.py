@@ -44,7 +44,7 @@ extract facts. Only use what the message says; never guess or invent.
 Return ONLY a JSON object, no markdown, with exactly these keys:
 {
   "intent": "buy" | "sell" | "rent" | "invest" | "unknown",
-  "timeline_months": number or null (count it in weeks: 0 if they say now / ASAP, 2 for two weeks, 8 for 2 months; for a range like "3 to 6 months" use the later end; if they give several timelines use the soonest),
+  "timeline_months": number or null (0 if they say now / ASAP, 0.5 for two weeks; for a range like "3 to 6 months" use the later end; if they give several timelines use the soonest),
   "budget": number or null (the full amount: 450k -> 450000, 80 lakhs -> 8000000, 1.2 crore -> 12000000; for rentals the monthly rent),
   "currency": "USD" | "INR" | null ("INR" for rupees, lakhs, crores or Rs; "USD" for $ or dollars; null if no budget),
   "location": string or null (city or area exactly as written),
@@ -67,7 +67,7 @@ FEW_SHOT_EXAMPLES = [
     (
         "Hi, I'm Kiran. Looking to buy a 3BHK flat in Madhurawada, budget around 85 lakhs. "
         "Home loan is already approved and we want to move in within 2 months.",
-        {"intent": "buy", "timeline_months": 8, "budget": 8500000, "currency": "INR",
+        {"intent": "buy", "timeline_months": 2, "budget": 8500000, "currency": "INR",
          "location": "Madhurawada", "financing": "preapproved", "motivation": None, "red_flags": [],
          "summary": "Pre-approved buyer wants a 3BHK in Madhurawada within 2 months.",
          "customer_name": "Kiran", "property_type": "Apartment", "bedrooms": 3, "sentiment": "positive"},
@@ -75,7 +75,7 @@ FEW_SHOT_EXAMPLES = [
     (
         "Need a 2 bed condo to rent near downtown Austin, max $2,400 a month, starting in two weeks "
         "because of a new job.",
-        {"intent": "rent", "timeline_months": 2, "budget": 2400, "currency": "USD",
+        {"intent": "rent", "timeline_months": 0.5, "budget": 2400, "currency": "USD",
          "location": "downtown Austin", "financing": "unknown", "motivation": "new job", "red_flags": [],
          "summary": "Renter needs a 2 bed condo near downtown Austin in two weeks.",
          "customer_name": None, "property_type": "Apartment", "bedrooms": 2, "sentiment": "neutral"},
